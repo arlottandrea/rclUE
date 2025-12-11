@@ -17,6 +17,12 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "UObject/Object.h"
+#include "Misc/EngineVersionComparison.h"
+
+#if UE_VERSION_NEWER_THAN(5, 5, 0)
+#include "Misc/App.h"
+#include "TimerManager.h"
+#endif
 
 // rclUE msgs
 #include "builtin_interfaces/msg/detail/time__struct.h"
@@ -96,6 +102,7 @@ enum class UROS2QoS : uint8
     ParameterEvents UMETA(DisplayName = "ParameterEvents"),
     System UMETA(DisplayName = "System"),
     UnknownQoS UMETA(DisplayName = "UnknownQoS"),
+    ActionStatus UMETA(DisplayName = "ActionStatus"),
 };
 
 //! profiles provided by rclUE
@@ -153,6 +160,17 @@ static const rmw_qos_profile_t rclUE_qos_profile_static_broadcaster = {RMW_QOS_P
                                                                        RMW_QOS_LIVELINESS_LEASE_DURATION_DEFAULT,
                                                                        false};
 
+//! profiles provided by rclUE
+static const rmw_qos_profile_t rclUE_qos_profile_action_status = { RMW_QOS_POLICY_HISTORY_KEEP_LAST,
+                                                            10,
+                                                            RMW_QOS_POLICY_RELIABILITY_RELIABLE,
+                                                            RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL,
+                                                            RMW_QOS_DEADLINE_DEFAULT,
+                                                            RMW_QOS_LIFESPAN_DEFAULT,
+                                                            RMW_QOS_POLICY_LIVELINESS_SYSTEM_DEFAULT,
+                                                            RMW_QOS_LIVELINESS_LEASE_DURATION_DEFAULT,
+                                                            false};
+
 //! Look-Up Table matching enum with rcl profiles
 static const TMap<UROS2QoS, rmw_qos_profile_t> QoS_LUT = {{UROS2QoS::Default, rmw_qos_profile_default},
                                                           {UROS2QoS::SensorData, rclUE_qos_profile_sensor_data},
@@ -164,7 +182,8 @@ static const TMap<UROS2QoS, rmw_qos_profile_t> QoS_LUT = {{UROS2QoS::Default, rm
                                                           {UROS2QoS::Services, rmw_qos_profile_services_default},
                                                           {UROS2QoS::ParameterEvents, rmw_qos_profile_parameter_events},
                                                           {UROS2QoS::System, rmw_qos_profile_system_default},
-                                                          {UROS2QoS::UnknownQoS, rmw_qos_profile_unknown}};
+                                                          {UROS2QoS::UnknownQoS, rmw_qos_profile_unknown},
+                                                          {UROS2QoS::ActionStatus, rclUE_qos_profile_action_status}};
 
 /**
  * @brief Custom timer manager.  This try to execute delegate at a given fixed rate.
@@ -246,17 +265,16 @@ public:
         float wt = DesiredTime - now;
         if (wt <= 0)
         {
-            UE_LOG_THROTTLE(
-                30,
-                LogLastHit,
-                LogTemp,
-                Warning,
-                TEXT("[URRTimerManager::SetTimerImple][%s] Delegate function call take longer than Rate or StepSize is not "
-                     "small enough to meet target Rate=%f, "
-                     "StepSize=%f."),
-                *LogInfo,
-                Rate,
-                FApp::GetFixedDeltaTime());
+            UE_LOG_WITH_INFO_THROTTLE(5,
+                                      LogLastHit,
+                                      LogTemp,
+                                      Warning,
+                                      TEXT("[%s] Delegate function call take longer than Rate or StepSize is not "
+                                           "small enough to meet target Rate=%f, "
+                                           "StepSize=%f."),
+                                      *LogInfo,
+                                      Rate,
+                                      FApp::GetFixedDeltaTime());
             // Make sure that function call happens at next tick.
             wt = FApp::GetFixedDeltaTime() * 0.5;
             DesiredTime = now + wt;
@@ -272,6 +290,39 @@ class UROS2Utils : public UBlueprintFunctionLibrary
     GENERATED_BODY()
 
 public:
+    static bool IsEqualRWMRequestId(rmw_request_id_t service1, rmw_request_id_t service2)
+    {
+        if (service1.sequence_number != service2.sequence_number)
+        {
+            return false;
+        }
+        for (int i = 0; i < 16; i++)
+        {
+            if (service1.writer_guid[i] != service2.writer_guid[i])
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static bool IsEqualWMSrvInfo(rmw_service_info_t service1, rmw_service_info_t service2, bool check_received_timestamp = true)
+    {
+        if (!UROS2Utils::IsEqualRWMRequestId(service1.request_id, service2.request_id))
+        {
+            return false;
+        }
+        if (service1.source_timestamp != service2.source_timestamp)
+        {
+            return false;
+        }
+        if (check_received_timestamp && service1.received_timestamp != service2.received_timestamp)
+        {
+            return false;
+        }
+        return true;
+    }
+
     static builtin_interfaces__msg__Time FloatToROSStamp(const float InTimeSec)
     {
         builtin_interfaces__msg__Time stamp;

@@ -14,7 +14,7 @@
 #include "rclcUtilities.h"
 
 // Generated Msg/Srv/Action(can be empty)
-#include "Msgs/ROS2StdHeader.h"
+#include "Msgs/ROS2Header.h"
 #include "rosidl_runtime_c/primitives_sequence_functions.h"
 
 // Generated
@@ -27,7 +27,7 @@ struct RCLUE_API FROSImu
 
 public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite)
-    FROSStdHeader Header;
+    FROSHeader Header;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite)
     FQuat Orientation = FQuat::Identity;
