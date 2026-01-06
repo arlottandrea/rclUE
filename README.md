@@ -20,11 +20,7 @@ The steps below assume you already have a `pixi` environment with ROS 2 Jazzy in
    - Start the `x64 Native Tools Command Prompt for VS 2022`.
    - `cd` to the Unreal project root (the folder that contains `ros2_zenoh.uproject`).
    - Enter the pixi environment: `pixi shell`.
-   - Source ROS and your overlay so `AMENT_PREFIX_PATH` and friends are set:
-     ```
-     call C:\path\to\ros2\local_setup.bat
-     call <your_ws>\install\setup.bat
-     ```
+   - (If you keep extra overlays) source them so `AMENT_PREFIX_PATH` and friends are set. Staying inside this pixi/ROS shell is required: Unreal inherits `PATH`/`RMW_IMPLEMENTATION`/`AMENT_PREFIX_PATH` from the launching process. Launching the editor elsewhere leads to missing DLLs or a different RMW (e.g., Fast DDS instead of `zenoh_rmw`).
 
 3. **Generate project files**
    - Right-click `ros2_zenoh.uproject` and choose “Generate Visual Studio project files” (or run `UnrealVersionSelector.exe -projectfiles ros2_zenoh.uproject` from the same shell).
@@ -38,8 +34,8 @@ The steps below assume you already have a `pixi` environment with ROS 2 Jazzy in
    - Use the provided ROS 2 Blueprint classes (e.g., publishers/subscribers) with your Jazzy graph. Ensure your ROS nodes run in the same environment so they pick up the same RMW implementation (e.g., `zenoh_rmw`).
 
 Notes:
-- The plugin ships with prebuilt third-party binaries in `ThirdParty/Win64`. If you rebuild ROS 2 or change RMW implementations, make sure your environment points to the matching build products.
-- Keep the Unreal Editor and any external ROS 2 nodes launched from the same pixi/ROS-enabled shell to avoid missing DLLs or mismatched middleware.
+- The plugin ships with prebuilt third-party binaries in `ThirdParty/Win64`. If you rebuild ROS 2 or change RMW implementations, make sure your environment points to the matching build products (e.g., your `zenoh_rmw` build).
+- Always launch the Unreal Editor and any external ROS 2 nodes from the same pixi/ROS-enabled shell so they agree on DLL search paths and the chosen RMW.
 
 ### Command-line build (no IDE)
 
@@ -84,20 +80,13 @@ cd Plugins\rclUE\ThirdParty\Win64
 
 ## System Requirements
 
-This fork was developed on the following toolchain:
+This fork is built and validated for the Windows + ROS 2 Jazzy + `zenoh_rmw` stack:
 - **Operating System**: Windows 11
 - **Unreal Engine**: Unreal Engine 5.5.4
-- **ROS 2**: Humble Hawksbill ([Binary Installation](https://docs.ros.org/en/humble/Installation/Windows-Install-Binary.html))
+- **ROS 2**: Jazzy Jalisco (pixi environment), with `zenoh_rmw`
 - **Compiler/IDE**: Visual Studio 2022
 
-Future updates will generally track the upstream `UE5.5_devel_humble` branch.
-
-Consequently, if you are working with...
-- a different version of Windows,
-- a different version of Unreal Engine, or
-- a different ROS 2 distribution or installation method,
-
-the plugin may not compile out of the box, primarily because it relies on pre-compiled binaries located in the `ThirdParty/Win64` folder.
+If you use a different Unreal version, ROS distro/RMW, or Windows release, the prebuilt `ThirdParty/Win64` binaries may not match. In that case rebuild your ROS stack and point the plugin to those artifacts (see “If `ThirdParty/Win64/ros` is empty or missing”).
 
 If this is the case, you will need to perform your own port. Below is a guide describing the process followed in creating this port; while it may not be a 1:1 walkthrough for every environment, it should serve as a solid foundation.
 
@@ -117,7 +106,7 @@ Before you begin, make sure the following tools are installed on your system:
 git clone https://github.com/rapyuta-robotics/rclUE.git
 cd rclUE
 
-git checkout UE5.5_devel_humble
+git checkout UE5.5_devel_jazzy   # or the branch that matches your UE/ROS combo
 ```
 
 #### 2. Create a directory tree for the Windows binaries
@@ -141,7 +130,7 @@ You may choose to copy the folders in their entirety for convenience, or just th
 Additionally, add `yaml.dll` and `yaml.lib`–they are not present in the upstream plugin but are required for a successful Windows build.
 
 #### 4. Build and add missing libraries
-Depending on your ROS 2 installation, some packages expected by the plugin may be absent. For ROS 2 Humble, the typical suspects are:
+Depending on your ROS 2 installation, some packages expected by the plugin may be absent. Common add-ons are:
 - `pcl_msgs`
 - `rclc`
 - `ue_msgs`
@@ -161,13 +150,7 @@ cd rclUE_ws\src
 git clone https://github.com/ros-perception/perception_pcl.git
 git clone https://github.com/ros2/rclc.git
 git clone https://github.com/rapyuta-robotics/UE_msgs.git
-
-# Make sure to checkout the correct branch
-cd rclc
-git checkout humble
-
-# Return to workspace directory for next step
-cd ..
+# (Optional) checkout branches that match your ROS distro, e.g., jazzy
 ```
 4. Build the workspace
 ```bash
